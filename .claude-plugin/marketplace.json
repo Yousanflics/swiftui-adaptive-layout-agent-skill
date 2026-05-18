@@ -1,0 +1,13 @@
+{
+  "name": "swiftui-adaptive-layout-skills",
+  "owner": {
+    "name": "swiftui-adaptive-layout-agent-skill contributors"
+  },
+  "plugins": [
+    {
+      "name": "swiftui-adaptive-layout-skills",
+      "source": "./",
+      "description": "Adaptive layout skills for SwiftUI universal apps. Audit anti-patterns, refactor navigation for iPhone and iPad, fix presentation bugs, introduce design tokens, and set up multi-window support."
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "swiftui-adaptive-layout-skills",
+  "displayName": "SwiftUI Adaptive Layout",
+  "version": "0.1.0",
+  "description": "Adaptive layout skills for SwiftUI universal apps. Audit anti-patterns, refactor navigation for iPhone and iPad, fix presentation bugs, introduce design tokens, and set up multi-window support.",
+  "author": "swiftui-adaptive-layout-agent-skill contributors",
+  "license": "MIT",
+  "repository": "https://github.com/yousanflics/swiftui-adaptive-layout-agent-skill",
+  "skills": [
+    {
+      "name": "swiftui-adaptive-orchestrator",
+      "path": "../skills/swiftui-adaptive-orchestrator"
+    },
+    {
+      "name": "swiftui-adaptive-audit",
+      "path": "../skills/swiftui-adaptive-audit"
+    },
+    {
+      "name": "swiftui-navigation-adapter",
+      "path": "../skills/swiftui-navigation-adapter"
+    },
+    {
+      "name": "swiftui-layout-tokens",
+      "path": "../skills/swiftui-layout-tokens"
+    },
+    {
+      "name": "swiftui-presentation-fixer",
+      "path": "../skills/swiftui-presentation-fixer"
+    },
+    {
+      "name": "swiftui-multiwindow-setup",
+      "path": "../skills/swiftui-multiwindow-setup"
+    }
+  ]
+}
