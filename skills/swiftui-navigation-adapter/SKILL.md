@@ -1,136 +1,42 @@
 ---
 name: swiftui-navigation-adapter
-description: Refactor SwiftUI navigation to support both iPhone (NavigationStack) and iPad (NavigationSplitView) from a shared codebase. Use this skill when the user asks to "add iPad split view", "convert NavigationView", "make navigation universal", "refactor to NavigationSplitView", introduce a RootContainer pattern, or fix master-detail flows that don't work correctly on iPad. Also use when migrating from deprecated NavigationView to the iOS 16+ navigation APIs. This skill applies actual code changes — use it only after the user has reviewed the audit findings and approved a refactor.
+description: Adapt SwiftUI navigation across compact and regular scenes, including iPhone Duo transitions. Use for NavigationView migrations, list-detail or three-column flows, state-preserving split navigation, and adaptive tabs or toolbars. Preserve existing routes and selection while implementing requested refactors.
 license: MIT
 ---
 
+
 # SwiftUI Navigation Adapter
 
-Refactor navigation code to share a single feature implementation across iPhone (compact, push-pop) and iPad (regular, split-view) form factors.
+Choose navigation by the feature's flow. Preserve state while the available space changes on iPhone, iPad, and iPhone Duo.
 
-## Core pattern: RootContainer
+## Select a container
 
-Every feature module gets wrapped in a container that picks the navigation shell based on size class. Feature modules are navigation-agnostic.
+Read `references/navigation-decision-tree.md` for routing.
 
-```swift
-struct RootContainer<Sidebar: View, Detail: View>: View {
-    @Environment(\.horizontalSizeClass) private var hSize
-    let sidebar: Sidebar
-    let detail: Detail
+- Push-pop flow: keep `NavigationStack` at any width.
+- List-detail flow: prefer one `NavigationSplitView` with `List(selection:)` and matching `NavigationLink(value:)` values. Let SwiftUI collapse it when needed.
+- Three-level hierarchy: use the native three-column form; see `references/three-column-pattern.md`.
+- Top-level sections: use `TabView`; adopt `.sidebarAdaptable` only where supported and appropriate. See `references/tab-bar-sidebar-adaptive.md`.
 
-    init(@ViewBuilder sidebar: () -> Sidebar, @ViewBuilder detail: () -> Detail) {
-        self.sidebar = sidebar()
-        self.detail = detail()
-    }
+Do not wrap every feature in conditional stack/split branches. Replacing containers changes structural identity and can lose detail, input, or presentation state. `references/root-container-pattern.md` shows a stable root and explains when an explicit shell switch is justified.
 
-    var body: some View {
-        if hSize == .regular {
-            NavigationSplitView {
-                sidebar
-            } detail: {
-                detail
-            }
-            .navigationSplitViewStyle(.balanced)
-        } else {
-            NavigationStack { sidebar }
-        }
-    }
-}
-```
+## Refactor
 
-On iPhone, only the sidebar is rendered as the root. Push-to-detail uses `NavigationLink` or `navigationDestination(for:)` within the sidebar's `NavigationStack`. On iPad, both columns render.
+1. Inspect deployment target, current routing, deep links, selection types, and restoration behavior.
+2. Keep selection and paths at the lowest stable owner shared by their consumers, within the scene. Existing parent `@State` is valid; a new observable object is not mandatory.
+3. Use one canonical selected ID. Bind the sidebar list and render detail from the same ID. Do not replace navigation links with buttons solely to support split selection.
+4. Provide a useful unselected or deleted-item detail state. Gate `ContentUnavailableView` to iOS 17+ or use an older-compatible placeholder.
+5. If separate shells are required, define route reconciliation on every transition and back action. Avoid unconditional path appends that duplicate a destination.
+6. Retain existing public behavior and restrict changes to the requested flow.
 
-See `references/root-container-pattern.md` for the full pattern including selection state lifting.
+## Duo navigation and bars
 
-## When to use which navigation primitive
+Keep navigation state above layout changes. Read `references/duo-navigation.md` when reviewing Duo bars, collapse/expand behavior, and selected-detail continuity. Standard containers provide adaptation; custom horizontal bars and oversized toolbar views need a targeted review.
 
-`references/navigation-decision-tree.md` covers every case. Quick summary:
+Check new toolbar API declarations against the installed SDK and deployment target before adding them. A runtime availability check does not make an unknown symbol compile with an older SDK.
 
-- **Push-pop flow only** (e.g., a simple settings screen) → `NavigationStack` on both platforms, no `RootContainer` needed.
-- **Master-detail flow** (list → detail) → `RootContainer` wrapping `NavigationStack` (compact) and `NavigationSplitView` (regular).
-- **Three-level hierarchy** (category → list → detail) → `NavigationSplitView` with three columns on iPad, nested `NavigationStack` on iPhone.
-- **Tabbed app with mixed flows** → `TabView` at root with `.tabViewStyle(.sidebarAdaptable)`, each tab uses the appropriate pattern internally.
+## Verification
 
-## Refactoring workflow
+Build the affected target when available, then exercise row selection, back navigation, deep links, unselected detail, and deleted selections. Repeat with detail open while resizing, rotating, and opening/closing Duo. Test toolbar actions in overflow and with VoiceOver. Test compact-height presentations separately from compact width.
 
-When the user wants to convert an existing flow:
-
-1. **Identify the flow shape.** Read the existing code. Is it push-pop, master-detail, or three-level?
-
-2. **Lift selection state out of the list view.** If the list view holds `@State var selected: Item?`, move it to a parent `@Observable` or `@StateObject`.
-
-   ```swift
-   @Observable final class FeatureState {
-       var selectedItemID: Item.ID?
-   }
-   ```
-
-3. **Wrap with RootContainer.** Replace the existing `NavigationView` or `NavigationStack` with:
-
-   ```swift
-   RootContainer {
-       ListView(state: state)
-   } detail: {
-       if let id = state.selectedItemID, let item = items.first(where: { $0.id == id }) {
-           DetailView(item: item)
-       } else {
-           EmptyDetailView()
-       }
-   }
-   ```
-
-4. **Update the list to drive selection through the lifted state.** Replace `NavigationLink` value-based push with selection-based:
-
-   ```swift
-   // Before
-   NavigationLink(value: item) { Row(item: item) }
-
-   // After (works for both push and split-view selection)
-   Button { state.selectedItemID = item.id } label: { Row(item: item) }
-       .listRowBackground(state.selectedItemID == item.id ? Color.accentColor.opacity(0.2) : Color.clear)
-   ```
-
-   On iPhone, augment with a `navigationDestination`:
-   ```swift
-   .navigationDestination(item: $state.selectedItem) { item in
-       DetailView(item: item)
-   }
-   ```
-
-5. **Add a placeholder detail view.** `EmptyDetailView` should not be literally empty — show app branding or a "Select an item" hint:
-
-   ```swift
-   struct EmptyDetailView: View {
-       var body: some View {
-           ContentUnavailableView(
-               "No item selected",
-               systemImage: "doc.text",
-               description: Text("Choose an item from the list to view its details.")
-           )
-       }
-   }
-   ```
-
-6. **Verify on both form factors.** Build and run on an iPhone simulator and iPad simulator. Verify:
-   - iPhone: tap row pushes detail, back button works
-   - iPad portrait: tap row updates detail column
-   - iPad Split View 1/3 width: falls back to push-pop (because horizontalSizeClass is compact)
-
-## Three-column patterns
-
-For Categories → Items → Detail flows on iPad, use the three-column `NavigationSplitView` initializer. See `references/three-column-pattern.md`.
-
-## Tab bar adoption
-
-For apps with multiple top-level sections, use `.tabViewStyle(.sidebarAdaptable)`. This:
-- Renders a bottom tab bar on iPhone
-- Promotes to a sidebar (or top-floating pill) on iPad automatically
-
-See `references/tab-bar-sidebar-adaptive.md` for the iOS 26 / Liquid Glass details.
-
-## What this skill does NOT do
-
-- It does not change visual design — only navigation structure.
-- It does not modify business logic — only view containers and selection state.
-- It does not introduce dependencies — uses only SwiftUI primitives.
-- It does not refactor without an approved plan — always confirm with the user before making structural changes.
+Report static review and executed simulator checks separately. Do not promise automatic restoration: persistence, decoding, and invalid-item handling require explicit implementation and testing.

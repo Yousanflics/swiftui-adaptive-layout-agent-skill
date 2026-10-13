@@ -1,90 +1,33 @@
 ---
 name: swiftui-adaptive-audit
-description: Audit a SwiftUI codebase for adaptive-layout anti-patterns that break on iPhone or iPad. Use this skill whenever the user asks to "audit", "check", "review", "find issues", or "scan" SwiftUI code for size-class problems, idiom-based branching, missing hover effects, hard-coded paddings, or general iPad/iPhone compatibility issues. Also use proactively before any major refactor to establish a baseline of findings. This is a read-only skill — it reports findings but does not modify code.
+description: Inspect SwiftUI adaptive-layout problems across iPhone, iPad, iPhone Duo, and resizable scenes. Use for layout audits, size-class reviews, fold and safe-area readiness checks, or an explicit pre-refactor baseline. Reports source-backed findings without modifying app source.
 license: MIT
 ---
 
+
 # SwiftUI Adaptive Layout Audit
 
-Read-only audit of a SwiftUI codebase. Produces a structured report of anti-patterns that cause layout to break across iPhone (compact) and iPad (regular) size classes. Does not modify source files.
-
-## What this skill checks
-
-The full list of checks with rationale is in `references/audit-checks.md`. The high-impact categories:
-
-### Idiom-based layout branching (critical)
-Pattern: `if UIDevice.current.userInterfaceIdiom == .pad { ... }` for layout decisions.
-Why it breaks: returns `.pad` even in iPad Split View 1/3 width, where the user expects iPhone-style layout.
-Fix: use `@Environment(\.horizontalSizeClass)`.
-
-### Deprecated NavigationView (critical)
-Pattern: `NavigationView { ... }` (deprecated since iOS 16).
-Why it breaks: ambiguous behavior on iPad, deprecated push-pop semantics.
-Fix: `NavigationStack` for compact, `NavigationSplitView` for regular.
-
-### Missing detail placeholder (high)
-Pattern: `NavigationSplitView { sidebar } detail: { if let item = selected { ItemDetail(item: item) } }` with no else branch.
-Why it breaks: iPad shows a blank gray detail column on launch.
-Fix: provide an `EmptyDetailView` placeholder.
-
-### `.presentationDetents` placement (critical, iOS 26)
-Pattern: `.sheet(...) { Content() } .presentationDetents([.medium])` — modifier on `.sheet` itself, not on the content view.
-Why it breaks: observed to be ignored on iOS 26 — the sheet renders full-height instead of at the requested detent. Empirical; reproduce before relying on it.
-Fix: move `.presentationDetents` inside the sheet's content closure.
-
-### Popovers without compact adaptation (high)
-Pattern: `.popover(...) { Content() }` without `.presentationCompactAdaptation(.sheet)`.
-Why it breaks: on iPhone, presents as a full-screen modal with no dismiss UI.
-Fix: add `.presentationCompactAdaptation(.sheet)` to the popover content.
-
-### Selection state in list view (medium)
-Pattern: `@State var selected: Item?` inside the list view that drives a `NavigationSplitView` detail.
-Why it breaks: detail can't observe selection from outside, state restoration loses selection.
-Fix: lift selection state to a parent observable.
-
-### Missing hover effects (low, iPad-only)
-Pattern: tappable rows and cards without `.hoverEffect()`.
-Why it matters: iPad with trackpad/Magic Keyboard feels unresponsive.
-Fix: add `.hoverEffect()`. Safe no-op on iPhone.
-
-### Hard-coded paddings (low, consistency)
-Pattern: `.padding(16)`, `.padding(.horizontal, 20)` repeated throughout.
-Why it matters: hard to maintain consistent density between iPhone and iPad.
-Fix: introduce `Spacing` enum (delegate to `swiftui-layout-tokens`).
+Inspect app source without changing it. Writing the requested audit report is allowed. Size classes describe available presentation space, not whether a device is an iPhone or iPad.
 
 ## Workflow
 
-1. **Establish scope.** If the user did not specify a directory, audit from the project root. Respect `.gitignore` and skip `Pods/`, `.build/`, `DerivedData/`.
+1. Establish the requested scope, deployment target, SDK, and target configurations. Respect ignore rules and skip dependencies, generated code, `Pods/`, `.build/`, and `DerivedData/`.
+2. Read `references/audit-checks.md` for check definitions, false positives, and severity. Use `references/audit-patterns.md` to find candidates with `rg`, or shell search when unavailable.
+3. Inspect the complete enclosing view and state ownership before reporting a defect. Regex cannot parse nested Swift closures, prove missing behavior, or establish API availability. Follow helpers and modifiers as necessary.
+4. Record check ID, file/line, relevant context, user impact, confidence, and a concrete reproduction scenario. Deduplicate matches for the same root cause.
+5. Write `.adaptive-layout/audit-report.md` using `references/report-format.md`. Preserve unrelated existing content. Summarize confirmed findings by severity and list unverified candidates separately.
 
-2. **Run grep-style scans.** Use the patterns in `references/audit-patterns.md`. For each match, record:
-   - Anti-pattern category
-   - File path (relative to project root)
-   - Line number
-   - Surrounding context (3 lines before and after)
-   - Severity (critical / high / medium / low)
+## High-impact checks
 
-3. **Run AST-style checks where grep is insufficient.** The `.presentationDetents` placement bug, for example, requires checking whether the modifier is inside or outside the sheet closure. Use Swift syntax cues:
-   - Look for `.sheet(...) {` opening, find matching `}`, then check the next 5 lines for `.presentationDetents`. If found outside, flag it.
+- **A1–A3:** device-based layout decisions, legacy navigation, and missing split-view detail states.
+- **A4–A7:** presentation modifier ownership, compact dismissal, modal choices, and inaccessible selection state.
+- **A8–A15:** pointer and keyboard affordances, Dynamic Type, spacing consistency, navigation suitability, tab appearance, and unjustified breakpoints.
+- **A16–A21:** screen-global geometry, orientation-driven layout, asymmetric safe areas, state loss during resize/fold, window capability assumptions, and custom controls spanning fold regions.
 
-4. **Produce a report.** Write to `.adaptive-layout/audit-report.md`. Format per `references/report-format.md`.
+For Duo, inspect both size classes and the local container. A regular-width scene can contain a narrow column. Source scans must not assume a fixed size-class threshold, hinge position, or screen identifier. New API names require SDK verification before suggesting code.
 
-5. **Summarize verbally.** Tell the user:
-   - Total findings count by severity
-   - Top 3 most common anti-patterns
-   - Files with the most findings (top 5)
-   - Path to the full report
+## Evidence and severity
 
-## Output style
+Treat numeric spacing, missing explicit popover adaptation, and a `NavigationStack` as candidates, not automatic bugs. Defaults and native adaptation may already be correct. Prioritize observed blocked actions or lost data over stylistic preferences; deprecation alone is not critical. Accessibility failures can be high severity.
 
-- Lead with critical findings. Do not bury them in a list of low-priority items.
-- Group findings by file when multiple findings are in the same file.
-- Use relative paths. Never paste absolute paths from the user's machine.
-- For each anti-pattern, include a one-line "why this matters" so the user understands the severity.
-- Do not propose fixes inline in the audit — the audit is just findings. Fix proposals come from the specialist skills (`swiftui-navigation-adapter`, `swiftui-presentation-fixer`, etc.).
-
-## What this skill does NOT do
-
-- It does not modify files.
-- It does not auto-fix findings.
-- It does not run tests or builds.
-- It does not require any external tooling beyond shell `grep`, `find`, and file reading.
+Use project-relative paths in the report. Include a short explanation and the relevant specialist for follow-up; do not silently apply fixes. Runtime verification is a separate task: a clean source scan is not evidence that an app passes device testing.

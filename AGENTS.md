@@ -28,7 +28,7 @@ Run `node scripts/validate-skills.mjs` before opening a PR. The script checks:
 
 - Every `SKILL.md` has valid frontmatter (`name`, `description`)
 - Frontmatter `name` matches the directory name
-- Body length is within recommended bounds (100–2500 words)
+- Body length is under 2000 words (warn below 100 words)
 - References mentioned in `SKILL.md` exist as files in `references/`
 - All three plugin manifests list the same set of skills
 

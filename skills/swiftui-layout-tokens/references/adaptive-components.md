@@ -1,10 +1,10 @@
 # Adaptive components catalog
 
-Reusable SwiftUI components for common adaptive patterns. Copy these into your design system module.
+Component sketches for adaptation, not a mandatory design system. Supply existing `Spacing` and color tokens, verify API availability, and check local content fit and Dynamic Type. Prefer stable identity for stateful children.
 
 ## AdaptiveLabeledRow
 
-Form-style row: side-by-side on iPad, stacked on iPhone.
+Form-style row: side-by-side in regular width and stacked in compact width. For long labels or accessibility sizes, use content-fit reflow even in a regular scene.
 
 ```swift
 struct AdaptiveLabeledRow<Label: View, Value: View>: View {
@@ -38,7 +38,7 @@ struct AdaptiveLabeledRow<Label: View, Value: View>: View {
 
 ## AdaptiveStack
 
-`HStack` on regular, `VStack` on compact.
+`HStackLayout` on regular, `VStackLayout` on compact (iOS 16+). `AnyLayout` preserves child identity. Add a content-fit or accessibility override when width class alone is insufficient.
 
 ```swift
 struct AdaptiveStack<Content: View>: View {
@@ -58,11 +58,10 @@ struct AdaptiveStack<Content: View>: View {
     }
 
     var body: some View {
-        if hSize == .regular {
-            HStack(spacing: spacing) { content }
-        } else {
-            VStack(alignment: alignment, spacing: spacing) { content }
-        }
+        let layout = hSize == .regular
+            ? AnyLayout(HStackLayout(spacing: spacing))
+            : AnyLayout(VStackLayout(alignment: alignment, spacing: spacing))
+        layout { content }
     }
 }
 ```
@@ -97,7 +96,7 @@ struct AdaptiveGrid<Item: Identifiable, Content: View>: View {
 }
 ```
 
-`.adaptive` lets SwiftUI fit as many columns as space allows. The min-width grows on iPad to keep items from being too narrow.
+`.adaptive` lets SwiftUI fit as many columns as space allows. The example increases minimum width in a regular environment; justify this choice with the content, not a device name.
 
 ## AdaptiveCard
 
@@ -196,7 +195,7 @@ Helper for applying a modifier only on certain size classes:
 ```swift
 extension View {
     @ViewBuilder
-    func ifRegular<Transform: View>(_ transform: (Self) -> Transform) -> some View {
+    func ifRegular<Transform: View>(_ transform: @escaping (Self) -> Transform) -> some View {
         SizeClassConditional(transform: { transform($0) }, source: self)
     }
 }
@@ -217,10 +216,10 @@ private struct SizeClassConditional<Source: View, Transform: View>: View {
 
 // Usage
 MyView()
-    .ifRegular { $0.frame(maxWidth: 600) }   // constrain width only on iPad
+    .ifRegular { $0.frame(maxWidth: 600) }   // constrain width in a regular environment
 ```
 
-Use sparingly. Most cases are better served by the dedicated adaptive components above.
+This conditional changes structural identity. Avoid it around stateful subtrees; prefer a stable modifier value where possible.
 
 ## Anti-patterns in custom components
 

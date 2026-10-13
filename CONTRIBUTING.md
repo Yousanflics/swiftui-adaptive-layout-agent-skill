@@ -5,7 +5,7 @@ Thanks for your interest in improving these skills. This repo is focused on Swif
 ## Scope
 
 In scope:
-- iPhone (compact) ↔ iPad (regular) adaptation patterns
+- iPhone, iPad, iPhone Duo, and resizable-scene adaptation patterns
 - iOS 16+ navigation APIs (`NavigationStack`, `NavigationSplitView`)
 - Presentation APIs and their cross-platform quirks
 - Multi-window and Stage Manager support
@@ -25,25 +25,25 @@ If your contribution doesn't fit, consider creating a complementary skill in a s
 ### SKILL.md frontmatter
 
 - `name` must be lowercase, hyphenated, no spaces
-- `description` must be specific and "pushy" — include trigger phrases users would type, even if they don't say "adaptive" or "universal"
+- `description` must state the capability and discriminating triggers; avoid catchall or proactive activation for unrelated work
 - `license` is MIT for this repo
 
 ### SKILL.md body
 
-- Lean: 1500–2000 words max in the body
+- Lean: keep the body under 2000 words; shorter is better when complete
 - Move detailed content to `references/` files; SKILL.md should reference them by name
 - Lead with the most-impactful guidance; bury edge cases in references
 - Include concrete code examples, but keep them minimal
 
 ### references/ files
 
-- Each reference is a focused topic (~500–1500 words)
-- Cross-reference other skills' references by relative path when relevant
+- Each reference covers one focused topic; include only details that change implementation decisions
+- Cross-reference other skills using `swiftui-<skill-name>/references/<file>.md`; make optional dependencies explicit
 - Include anti-patterns explicitly — readers learn faster from "don't do this" examples
 
 ### Writing style
 
-- Direct, no hedging. "Use `RootContainer`" not "You might consider using `RootContainer`."
+- Use direct guidance with explicit conditions. Distinguish confirmed API behavior, repository recommendations, and unverified observations. Link official sources and date hardware-specific research.
 - Anti-patterns labeled with ❌, correct patterns with ✅
 - Code blocks use Swift syntax highlighting (` ```swift `)
 - File paths in backticks; line numbers when citing specific code
@@ -76,7 +76,7 @@ Don't add a skill for something that fits in an existing one. Six skills is roug
 
 ## Updating existing skills
 
-- Bump the version in `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json` (semver).
+- Keep release versions synchronized in all plugin manifests, including `agents/openai.yaml` and marketplace metadata, when preparing a release.
 - If the change is breaking (renamed skill, changed required parameters), document it in `CHANGELOG.md`.
 - Re-run validation: `node scripts/validate-skills.mjs`.
 

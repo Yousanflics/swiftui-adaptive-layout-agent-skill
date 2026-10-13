@@ -1,0 +1,181 @@
+{
+  "purpose": "Manual routing and behavior scenarios; these are evaluation inputs, not recorded model results.",
+  "queries": [
+    {
+      "prompt": "Audit my app for iPhone Duo and produce a migration plan without editing source.",
+      "expected_skill": "swiftui-adaptive-orchestrator",
+      "should_trigger": true,
+      "criteria": [
+        "Keep app source unchanged",
+        "Record SDK and pending transition checks"
+      ]
+    },
+    {
+      "prompt": "Adapt my inbox for Duo now; preserve drafts and the selected message.",
+      "expected_skill": "swiftui-adaptive-orchestrator",
+      "should_trigger": true,
+      "criteria": [
+        "Apply authorized scope without redundant approval",
+        "Preserve scene-local state"
+      ]
+    },
+    {
+      "prompt": "检查 Features/Inbox 的安全区和折叠适配，只给审计报告。",
+      "expected_skill": "swiftui-adaptive-audit",
+      "should_trigger": true,
+      "criteria": [
+        "Inspect A16-A21 candidates",
+        "Do not claim simulator validation"
+      ]
+    },
+    {
+      "prompt": "We use UIScreen.main.bounds for the grid width; review this layout.",
+      "expected_skill": "swiftui-adaptive-audit",
+      "should_trigger": true,
+      "criteria": [
+        "Trace geometry consumers",
+        "Recommend local measurement"
+      ]
+    },
+    {
+      "prompt": "Our app uses a 420-point breakpoint because two cards need 200 points each. Is it a bug?",
+      "expected_skill": "swiftui-adaptive-audit",
+      "should_trigger": true,
+      "criteria": [
+        "Evaluate content-fit rationale",
+        "Do not reject all numeric thresholds"
+      ]
+    },
+    {
+      "prompt": "A popover works in compact width without an explicit adaptation modifier. Audit it.",
+      "expected_skill": "swiftui-adaptive-audit",
+      "should_trigger": true,
+      "criteria": [
+        "Do not flag absence alone",
+        "Check fit and dismissal"
+      ]
+    },
+    {
+      "prompt": "Make this list-detail flow adapt without losing selection.",
+      "expected_skill": "swiftui-navigation-adapter",
+      "should_trigger": true,
+      "criteria": [
+        "Prefer native split collapse",
+        "Use matching list selection and link IDs"
+      ]
+    },
+    {
+      "prompt": "The detail disappears when I close Duo. Fix navigation state.",
+      "expected_skill": "swiftui-navigation-adapter",
+      "should_trigger": true,
+      "criteria": [
+        "Inspect structural identity",
+        "Preserve stable ownership"
+      ]
+    },
+    {
+      "prompt": "Fix this oversized custom toolbar control on Duo.",
+      "expected_skill": "swiftui-navigation-adapter",
+      "should_trigger": true,
+      "criteria": [
+        "Check vertical fit and overflow",
+        "Verify new API availability"
+      ]
+    },
+    {
+      "prompt": "Our form clips at accessibility sizes in a narrow sidebar.",
+      "expected_skill": "swiftui-layout-tokens",
+      "should_trigger": true,
+      "criteria": [
+        "Use local content fit",
+        "Do not treat regular as enough space"
+      ]
+    },
+    {
+      "prompt": "Arrange video and playback controls around the Duo fold.",
+      "expected_skill": "swiftui-layout-tokens",
+      "should_trigger": true,
+      "criteria": [
+        "Consider arrangement or region APIs",
+        "Do not derive layout from fixed hinge angles"
+      ]
+    },
+    {
+      "prompt": "Centralize repeated padding without changing the current spacing.",
+      "expected_skill": "swiftui-layout-tokens",
+      "should_trigger": true,
+      "criteria": [
+        "Preserve values",
+        "Reuse existing tokens"
+      ]
+    },
+    {
+      "prompt": "A nested sheet ignores detents; fix only that issue.",
+      "expected_skill": "swiftui-presentation-fixer",
+      "should_trigger": true,
+      "criteria": [
+        "Inspect intended presentation owner",
+        "Avoid unsupported OS regression claims"
+      ]
+    },
+    {
+      "prompt": "Keep a settings draft when the presented sheet moves during Duo resize.",
+      "expected_skill": "swiftui-presentation-fixer",
+      "should_trigger": true,
+      "criteria": [
+        "Preserve binding and draft owner",
+        "Test active transitions"
+      ]
+    },
+    {
+      "prompt": "Add independent document windows on iPad and Duo.",
+      "expected_skill": "swiftui-multiwindow-setup",
+      "should_trigger": true,
+      "criteria": [
+        "Query capability instead of size class",
+        "Handle unavailable activation"
+      ]
+    },
+    {
+      "prompt": "Our openWindow button is enabled on the Duo outer display but fails.",
+      "expected_skill": "swiftui-multiwindow-setup",
+      "should_trigger": true,
+      "criteria": [
+        "Review dynamic activation availability",
+        "Preserve in-scene fallback"
+      ]
+    },
+    {
+      "prompt": "Optimize a Swift concurrency actor data race.",
+      "expected_skill": null,
+      "should_trigger": false,
+      "criteria": [
+        "Outside adaptive-layout scope"
+      ]
+    },
+    {
+      "prompt": "Design a marketing banner for a foldable phone.",
+      "expected_skill": null,
+      "should_trigger": false,
+      "criteria": [
+        "No SwiftUI app adaptation requested"
+      ]
+    },
+    {
+      "prompt": "Help me choose which iPhone Duo storage capacity to buy.",
+      "expected_skill": null,
+      "should_trigger": false,
+      "criteria": [
+        "Product shopping is outside these skills"
+      ]
+    },
+    {
+      "prompt": "Write an Android foldable layout using Jetpack Compose.",
+      "expected_skill": null,
+      "should_trigger": false,
+      "criteria": [
+        "Different UI framework; do not route to SwiftUI skills"
+      ]
+    }
+  ]
+}

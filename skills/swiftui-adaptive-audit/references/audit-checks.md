@@ -1,13 +1,13 @@
 # Audit checks
 
-Complete list of anti-patterns this skill detects, with rationale and remediation.
+Candidate checks with rationale and remediation. Confirm context before reporting. Severities below are starting points; raise or lower them based on demonstrated impact. Missing optional modifiers and intentional product choices are not defects.
 
 ## Severity definitions
 
 - **Critical** — breaks user-visible behavior on at least one platform. Must fix before shipping universal.
 - **High** — degrades UX significantly. Visible to users.
 - **Medium** — consistency or maintainability issue. Not user-visible per se but causes future bugs.
-- **Low** — polish. iPad-with-trackpad or accessibility improvement.
+- **Low** — optional polish or consistency. Accessibility failures that block use are high priority.
 
 ## Checks
 
@@ -22,13 +22,13 @@ Complete list of anti-patterns this skill detects, with rationale and remediatio
 
 **Why:** `userInterfaceIdiom` returns `.pad` even when the app is in a 1/3 Split View where the visible width is iPhone-sized. The user expects iPhone-style layout there; the code gives iPad-style.
 
-**Fix:** Use `@Environment(\.horizontalSizeClass)`. Reserve idiom checks only for genuine hardware differences (e.g., presence of physical home button, ProMotion availability).
+**Fix:** Use environment size classes and local content geometry for layout. Query hardware/API capabilities directly; idiom does not prove a home button, refresh rate, or window capability. Duo can offer regular-width space while retaining the phone idiom.
 
 **False positives:** Idiom checks for non-layout purposes (analytics, device-specific APIs like CarPlay) are fine. The audit should look at how the result is used — flag only when it drives a SwiftUI view layout decision.
 
 ---
 
-### A2. Deprecated NavigationView — Critical
+### A2. Deprecated NavigationView — Medium
 
 **Detect:** Any usage of `NavigationView { ... }`.
 
@@ -37,7 +37,7 @@ Complete list of anti-patterns this skill detects, with rationale and remediatio
 **Fix:** Replace per context:
 - Push-pop flow → `NavigationStack`
 - Master-detail flow → `NavigationSplitView`
-- Mixed → branch on size class, delegate to `swiftui-navigation-adapter`
+- Mixed → choose by flow, delegate to `swiftui-navigation-adapter`; respect older deployment targets.
 
 ---
 
@@ -71,43 +71,27 @@ NavigationSplitView {
 
 ---
 
-### A4. .presentationDetents placement bug (iOS 26) — Critical
+### A4. Presentation detent ownership — High when behavior is affected
 
-**Detect:** `.presentationDetents(...)` applied as a sibling modifier to `.sheet(isPresented:content:)` rather than inside the sheet's content view.
+**Detect:** `.presentationDetents` near a `.sheet` call but on the presenter rather than its content.
 
-```swift
-// ❌ observed to be ignored on iOS 26 (renders full-height)
-.sheet(isPresented: $showing) { SheetContent() }
-.presentationDetents([.medium])
-```
+**Why:** A modifier configures the view hierarchy it belongs to. A nearby detent modifier may not configure the intended sheet.
 
-**Why:** On iOS 26, `.presentationDetents` placed outside the sheet content has been observed to be ignored — no compile error, no runtime warning, the sheet renders full-height. iOS 17/18 appeared to accept the same code; the regression surfaces on upgrade. (Empirical; not in Apple's published release notes as of this writing — reproduce before relying on it.)
+**Fix:** Inspect the complete closure and wrappers; place the modifier on the intended presented content. Verify the affected runtime. An iOS 26-specific regression is not established by source alone.
 
-**Fix:** Move the modifier inside:
-```swift
-.sheet(isPresented: $showing) {
-    SheetContent()
-        .presentationDetents([.medium])
-}
-```
-
-**Detection strategy:** Find every `.sheet(...) {` closure. Find the closing brace of that closure. If `.presentationDetents` appears within ~5 lines after the closing brace and is chained on the same view, flag it.
+**False positives:** The presenter may itself be content of another sheet, whose detents are intentionally configured there. Regex proximity cannot resolve this.
 
 ---
 
-### A5. Popover without compact adaptation — High
+### A5. Unusable compact presentation — High when reproduced
 
-**Detect:** `.popover(...) { Content() }` without `.presentationCompactAdaptation(...)` on the popover content.
+**Detect:** Popovers and custom presentations with clipping, inaccessible actions, or no usable dismissal path after adaptation.
 
-**Why:** On iPhone (compact width), a popover without adaptation presents as a full-screen modal with no dismiss UI. Looks broken.
+**Why:** Available width and height can change while content is presented.
 
-**Fix:**
-```swift
-.popover(isPresented: $showing) {
-    Content()
-        .presentationCompactAdaptation(.sheet)
-}
-```
+**Fix:** Check default behavior first. Add a compact adaptation preference only when necessary, with API availability handling.
+
+**False positives:** Absence of `.presentationCompactAdaptation` alone is not a bug. `.none` requests no adaptation; it does not disable presentation.
 
 ---
 
@@ -127,7 +111,7 @@ NavigationSplitView {
 
 ### A7. Selection state inside list view — Medium
 
-**Detect:** A `@State var selected...` inside a view that is used as the sidebar of a `NavigationSplitView`.
+**Detect:** Selection stored in a sidebar with no binding or shared owner accessible to detail/navigation consumers. Parent-owned `@State` shared with the list and detail is valid.
 
 **Why:**
 - The detail column can't observe selection from outside the list, breaking deep linking
@@ -159,13 +143,13 @@ Pass the state into both the sidebar and the detail view.
 
 ### A9. Hard-coded body font sizes — Medium
 
-**Detect:** `.font(.system(size: <number>))` for body content with `<number>` between 14 and 22.
+**Detect:** Fixed-size readable text without a scaling strategy, at any size.
 
 **Why:** Hard-coded font sizes don't respect Dynamic Type, breaking accessibility for users who need larger text.
 
 **Fix:** Use semantic font styles: `.body`, `.callout`, `.subheadline`, `.footnote`, `.caption`.
 
-**False positives:** Chrome typography (badges, pills, monospace identifiers) reasonably uses fixed sizes. The audit should check whether the font is applied to a `Text` view containing arbitrary user content (flag) vs a chrome label like a status badge (don't flag).
+**False positives:** Scaled custom fonts and non-text artwork. Readable badges and metadata still need accessibility review; a literal string is not an exemption.
 
 ---
 
@@ -177,7 +161,7 @@ Pass the state into both the sidebar and the detail view.
 
 **Fix:** Introduce a `Spacing` enum (delegate to `swiftui-layout-tokens`).
 
-**False positives:** Values outside 4–32 (large layout offsets) are usually intentional and don't need tokens.
+**False positives:** Intentional one-off spacing or values with different meanings. Report repeated semantic inconsistency, not every numeric literal.
 
 ---
 
@@ -187,16 +171,7 @@ Pass the state into both the sidebar and the detail view.
 
 **Why:** On iPad regular width, this stacks detail on top of list when SplitView would show both. Wastes the screen.
 
-**Fix:** Introduce a `RootContainer` that branches:
-```swift
-if hSize == .regular {
-    NavigationSplitView { list } detail: { detail }
-} else {
-    NavigationStack { list }
-}
-```
-
-Delegate to `swiftui-navigation-adapter`.
+**Fix:** Consider a single adaptive `NavigationSplitView` for a genuine list-detail workflow; delegate to `swiftui-navigation-adapter`. Keeping a stack can be an intentional product choice.
 
 ---
 
@@ -216,17 +191,19 @@ Delegate to `swiftui-navigation-adapter`.
 
 **Why:** Reimplementing platform navigation usually means missing keyboard support, VoiceOver, deep linking, and state restoration.
 
-**Fix:** Migrate to `NavigationStack` / `NavigationSplitView` with `RootContainer` branching.
+**Fix:** Identify the missing behavior and prefer native containers when they satisfy the intended interaction. A custom type name is only a search candidate.
 
 ---
 
-### A14. Window size assumptions — Low
+### A14. Unjustified layout breakpoints — Low
 
-**Detect:** `GeometryReader` with width comparisons against specific pt values (e.g., `geometry.size.width > 768`).
+**Detect:** Numeric width comparisons used to classify a device rather than fit content.
 
-**Why:** Magic-number width thresholds break under Stage Manager free-resize. Size class is the correct abstraction.
+**Why:** A device-wide threshold can fail in a narrow column or resizable scene.
 
-**Fix:** Use `horizontalSizeClass`. If a numeric threshold is genuinely needed (e.g., compact-but-wide-iPhone-landscape special case), document the rationale.
+**Fix:** Use size classes for broad presentation choices and local geometry for content-fit decisions. Document genuine content breakpoints.
+
+**False positives:** A measured threshold based on minimum card or column width is valid. `GeometryReader` is not itself a defect. Global screen measurements belong to A16.
 
 ---
 
@@ -236,4 +213,71 @@ Delegate to `swiftui-navigation-adapter`.
 
 **Why:** iPad with hardware keyboard is a common productivity use case. Toolbar actions should be reachable from the keyboard.
 
-**Fix:** Add `.keyboardShortcut(...)` to all toolbar actions. Reference a shared `KeyboardShortcuts` registry to avoid conflicts.
+**Fix:** Add discoverable shortcuts for frequent actions where useful; check focus behavior and shortcut conflicts. Reference a shared `KeyboardShortcuts` registry to avoid conflicts.
+
+
+---
+
+### A16. Global or cached display geometry — High
+
+**Detect:** `UIScreen.main`, `UIScreen.screens[0]`, first-connected-scene lookups, or launch-time cached screen bounds used for layout.
+
+**Why:** A view's current container can differ from the screen, and display/scene geometry can change.
+
+**Fix:** Measure locally. If a screen property is necessary, resolve it from the current window scene at use time. Use the environment for display scale when appropriate.
+
+**False positives:** Diagnostic logging or screen enumeration for a deliberate external-display feature. Inspect the value's consumers.
+
+### A17. Orientation or device name as layout state — High
+
+**Detect:** `isLandscape`, `UIDevice.orientation`, interface orientation, or device-name strings selecting layout branches.
+
+**Why:** Orientation and model identity do not express a view's usable width and height.
+
+**Fix:** Use current size classes and local content geometry. Review orientation/full-screen configuration without blindly removing keys.
+
+**False positives:** Camera capture orientation, media metadata, analytics, and explicitly required orientation behavior.
+
+### A18. Symmetric safe-area or fixed bar assumptions — High
+
+**Detect:** Reusing one edge inset for its opposite, fixed top/bottom bar offsets, or `.ignoresSafeArea` applied to interactive foreground content.
+
+**Why:** Controls can be obscured when insets differ or bars change placement.
+
+**Fix:** Respect each edge and native container layout. Keep intentional full-bleed backgrounds independent from foreground controls.
+
+**False positives:** Background artwork and unrelated arithmetic. Confirm overlap or a concrete failing configuration.
+
+### A19. State reset across layout transitions — High
+
+**Detect:** Conditional navigation roots, `.id(sizeClass/size/pose)`, or resize observers clearing selection, paths, drafts, or presentation state.
+
+**Why:** Recreating state owners can interrupt the current task or discard input.
+
+**Fix:** Keep task state at a stable scene-local owner. Use native collapse or explicit route reconciliation; preserve identity where needed.
+
+**False positives:** Deliberate reset commands, stateless branches, and state already lifted above the branch. Verify the lifetime of the actual owner.
+
+### A20. Window support inferred from layout — High
+
+**Detect:** `openWindow` or scene activation gated only by idiom, size class, or cached capability, without handling unavailable requests.
+
+**Why:** Available presentation space is not permission or capacity to create another scene.
+
+**Fix:** Use current capability and activation APIs, handle failures, and retain a working in-scene route. Delegate to `swiftui-multiwindow-setup`.
+
+**False positives:** Actions already managed by a capability-aware wrapper. Follow the call path before reporting.
+
+### A21. Custom fold-region layout assumptions — Medium; High if actions are blocked
+
+**Detect:** Hinge-angle thresholds driving ordinary layout, fixed fold rectangles, or centered custom controls with no handling of intersecting reserved regions.
+
+**Why:** Hard-coded geometry may move essential content into an unusable region.
+
+**Fix:** Prefer native containers; use arrangement or reserved-region APIs for custom content when needed. Verify SDK availability. Delegate to `swiftui-layout-tokens`.
+
+**False positives:** Hinge-driven effects, stateless artwork, scrolling content, and native containers that already adapt. Lack of a custom reserved-region query alone is not a defect.
+
+## Duo source map
+
+Research checked 2026-10-13. A16–A18 draw on Apple's [preparation guidance](https://developer.apple.com/videos/play/tech-talks/111461/); A20 on [scene availability](https://developer.apple.com/videos/play/tech-talks/111464/); A21 on [adaptive content layouts](https://developer.apple.com/videos/play/tech-talks/111463/). A19 is a state-ownership review applied to resizing transitions. Runtime evidence remains necessary to confirm impact.

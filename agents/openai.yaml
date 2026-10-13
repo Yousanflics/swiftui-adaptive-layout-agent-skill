@@ -1,9 +1,9 @@
 name: swiftui-adaptive-layout-skills
 version: 0.1.0
 description: |
-  Adaptive layout skills for SwiftUI universal apps. Audit anti-patterns,
-  refactor navigation for iPhone and iPad, fix presentation bugs, introduce
-  design tokens, and set up multi-window support.
+  SwiftUI adaptive layout skills for iPhone, iPad, iPhone Duo, and resizable
+  scenes. Audit layout risks, preserve navigation state, improve content fit,
+  fix presentations, and add capability-aware multi-window support.
 license: MIT
 repository: https://github.com/yousanflics/swiftui-adaptive-layout-agent-skill
 

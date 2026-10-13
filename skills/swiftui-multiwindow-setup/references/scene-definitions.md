@@ -1,178 +1,51 @@
-# Scene definitions reference
+# Scene definitions and routing
 
-Complete patterns for the most common multi-window configurations.
+Use the app's existing lifecycle and configuration. The sketches below require the corresponding SwiftUI scene APIs; verify availability against the project's SDK and deployment target.
 
-## One-app-many-documents (Pages, Numbers style)
-
-```swift
-@main
-struct DocumentApp: App {
-    var body: some Scene {
-        // Document picker / library
-        WindowGroup("Library", id: "library") {
-            DocumentLibraryView()
-        }
-        .defaultSize(width: 1000, height: 700)
-
-        // Document editor — multiple instances
-        WindowGroup("Document", id: "document", for: Document.ID.self) { $docID in
-            if let docID {
-                DocumentEditorView(documentID: docID)
-            } else {
-                ContentUnavailableView("Document not found", systemImage: "doc")
-            }
-        }
-        .defaultSize(width: 900, height: 1100)
-        .windowResizability(.contentMinSize)
-    }
-}
-```
-
-User flow:
-1. Opens library window (main entry point)
-2. Picks a document → opens editor window
-3. Picks another document → opens second editor window
-4. Both editors are independent; library remains open
-
-## One-app-one-window-but-detail-popouts (Mail, Notes style)
+## Value-based document scene
 
 ```swift
-@main
-struct MailApp: App {
-    var body: some Scene {
-        // Primary inbox window
-        WindowGroup("Inbox", id: "main") {
-            InboxView()
-        }
-
-        // Detached message windows (Notes style "open note in own window")
-        WindowGroup("Message", id: "message", for: Message.ID.self) { $messageID in
-            if let messageID {
-                MessageDetailView(messageID: messageID)
-                    .frame(minWidth: 500, minHeight: 600)
-            }
-        }
-        .defaultSize(width: 700, height: 800)
-    }
-}
-```
-
-## Reference + edit (CAD, IDE style)
-
-```swift
-@main
-struct DesignApp: App {
-    var body: some Scene {
-        WindowGroup("Workspace", id: "main") {
-            WorkspaceView()
-        }
-
-        // Floating utility windows
-        WindowGroup("Color Picker", id: "color-picker") {
-            ColorPickerWindow()
-                .frame(width: 280, height: 360)
-        }
-        .defaultSize(width: 280, height: 360)
-        .windowResizability(.contentSize)   // fixed size
-
-        WindowGroup("Layers", id: "layers") {
-            LayersPanelWindow()
-        }
-        .defaultSize(width: 320, height: 600)
-    }
-}
-```
-
-`.windowResizability(.contentSize)` locks the window to the content's intrinsic size — useful for utility panels that shouldn't be resizable.
-
-## Single-window-with-modal-flow (most apps)
-
-```swift
-@main
-struct SimpleApp: App {
-    var body: some Scene {
-        WindowGroup {
-            RootView()
-        }
-    }
-}
-```
-
-No multi-window. Use this when:
-- The app's domain is single-task (one timer, one settings screen)
-- Users have not asked for it
-- The data model can't easily support concurrent windows
-
-Don't add multi-window prematurely.
-
-## Window state restoration
-
-For `WindowGroup(for:)`, the value type's encoded representation is restored automatically:
-
-```swift
-struct Document: Identifiable, Codable, Hashable {
-    let id: UUID
-    let title: String
-    let url: URL
-}
-
-// In the WindowGroup:
-WindowGroup("Document", id: "document", for: Document.ID.self) { $docID in
-    if let docID, let document = store.load(id: docID) {
-        DocumentEditorView(document: document)
+WindowGroup("Document", id: "document", for: UUID.self) { $documentID in
+    if let documentID {
+        DocumentEditor(documentID: documentID)
     } else {
-        // Document was deleted while window was closed; show fallback
-        ContentUnavailableView("Document no longer exists", systemImage: "doc.text")
+        Text("Choose a document")
     }
 }
 ```
 
-When the user closes and reopens the app, iPadOS reopens each previously-open window with its encoded value. If `store.load(id:)` returns nil (document was deleted externally), show a graceful fallback.
+`DocumentEditor` is an app-defined view that loads the ID and handles deleted or unavailable data. Prefer stable IDs over encoding a full document into scene identity. Scene values must conform to `Codable` and `Hashable`.
 
-## Closing windows programmatically
+Merge `UIApplicationSupportsMultipleScenes` into the app's existing effective scene configuration when multiple instances are required. Do not erase existing scene roles or configurations. A single primary `WindowGroup` may be sufficient if each instance has the same root experience.
 
-```swift
-@Environment(\.dismissWindow) private var dismissWindow
-
-Button("Close") {
-    dismissWindow(id: "document", value: doc.id)
-}
-```
-
-This closes a specific window. Without `value:`, it closes all windows with that ID — usually not what you want.
-
-## Window menu (Mac Catalyst / iPad with keyboard)
-
-The system Window menu (⌘`) lists all open windows. The window title (`.navigationTitle`) is what appears there. Make titles informative.
-
-For finer control on Catalyst:
+## Capability-aware action
 
 ```swift
-.commands {
-    CommandGroup(after: .windowArrangement) {
-        Button("Bring All to Front") { /* ... */ }
-            .keyboardShortcut("b", modifiers: [.command, .option])
+@Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+@Environment(\.openWindow) private var openWindow
+
+// Inside an app-defined view, with documentID and openInCurrentScene supplied:
+Button("Open") {
+    if supportsMultipleWindows {
+        openWindow(id: "document", value: documentID)
+    } else {
+        openInCurrentScene(documentID)
     }
 }
 ```
 
-## Anti-patterns
+This expresses a capability-based choice, not a guarantee of activation. Duo availability may change; read `duo-scenes.md` for request-time handling. Keep current-scene navigation available if a new scene cannot be created. Match the action's value type and ID to the declaration.
 
-### Too many window groups
+## State and restoration
 
-Each `WindowGroup` is a top-level scene with its own state and lifecycle. Three or four is plenty. Twenty is unmanageable.
+Give each scene its own navigation, selection, and draft owner. Use supported `@SceneStorage` values for small restorable preferences; persist documents through the existing store. Decode and validate routes deliberately. Test restoration rather than promising every window's size, position, or content is restored automatically.
 
-### Window group for non-window things
+If two scenes edit the same entity, choose a conflict strategy that matches the data model. Do not add a generic last-write-wins rule without understanding possible data loss.
 
-Don't define a `WindowGroup` for what should be a sheet or popover. Windows are for things the user might keep open while doing other work.
+## Closing and naming
 
-### Shared mutable state across windows without coordination
+Use descriptive titles derived from content. Check the scope of a dismissal request: group ID alone can affect more than one instance, while a value may identify matching scenes. Verify behavior on supported runtimes before exposing destructive close-all actions.
 
-Two windows editing the same document without conflict resolution is a bug. Either:
-- Use a proper sync layer (CRDTs, last-write-wins with timestamps)
-- Lock the document when one window has it open
-- Read-only secondary windows ("Document is open in another window. Editing here will conflict.")
+## Boundaries
 
-### Forgetting iPhone fallback
-
-`openWindow(id:value:)` silently does nothing on iPhone unless you provide an in-app navigation alternative. Always check size class and route accordingly.
+Do not create a new scene type for every sheet or inspector. Avoid fixed desktop-size utility windows in shared iPhone/iPad scenes. A multi-window request does not imply a request for external-display or camera-accessory features.

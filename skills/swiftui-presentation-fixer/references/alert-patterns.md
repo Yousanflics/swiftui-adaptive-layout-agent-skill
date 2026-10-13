@@ -1,6 +1,6 @@
 # Alert and confirmation dialog patterns
 
-Both APIs adapt automatically across iPhone and iPad. No size-class branching needed in the call site.
+Use native alerts and confirmation dialogs across iPhone, iPad, and Duo. Keep the presentation owner stable while its container changes.
 
 ## Alert
 
@@ -13,9 +13,9 @@ Both APIs adapt automatically across iPhone and iPad. No size-class branching ne
 }
 ```
 
-- Title: ≤ 30 characters for iPhone safety
-- Message: 2 lines max in body; if longer, present a sheet instead
-- Up to 4 buttons; 3 is the practical max for usability
+- Use a concise, localized title and a message that explains the decision.
+- Prefer a small number of clear actions. Use a sheet or menu when the choice is too complex.
+- Verify text fit and action access at larger text sizes; character counts are not a layout guarantee.
 
 ## Confirmation dialog
 
@@ -35,8 +35,8 @@ For destructive actions or multi-choice questions:
 ```
 
 Behavior:
-- iPhone: slides up from bottom as action sheet
-- iPad: anchored popover near the triggering button
+- Presentation depends on the current environment.
+- Keep the source anchor valid when the scene changes size or bars move.
 
 Use when:
 - Action is destructive (delete, archive, sign out)
@@ -52,8 +52,8 @@ Use `.alert` instead when:
 
 | Role | Effect |
 |---|---|
-| `.destructive` | Red text on iPhone, separate visual treatment on iPad |
-| `.cancel` | Bold on action sheet; always rendered at the bottom on iPhone |
+| `.destructive` | Marks an action as destructive for system presentation |
+| `.cancel` | Identifies the cancellation action; placement is system-managed |
 | (default) | Standard treatment |
 
 Always provide a `.cancel` button for confirmation dialogs. Don't rely on swipe-to-dismiss.
@@ -68,7 +68,7 @@ Always provide a `.cancel` button for confirmation dialogs. Don't rely on swipe-
 }
 ```
 
-Behavior on both platforms: text field appears between title and buttons. Keyboard auto-focuses. Works identically.
+Verify focus, keyboard, and cancellation on each supported configuration. Do not rely on identical placement across environments.
 
 ## Anti-patterns
 
@@ -91,29 +91,10 @@ UX degrades fast. Two options:
 1. Reduce to a primary "Choose..." button that opens a sheet
 2. Use `Menu` if it's a single dropdown of options
 
-### Confirmation dialog with destructive default
+### Destructive choices
 
-```swift
-// ❌ Easy to tap by accident
-.confirmationDialog("Delete?", isPresented: $showing) {
-    Button("Delete", role: .destructive) { ... }   // first item
-}
-```
-
-Order destructive actions after safer ones, or require explicit confirmation with a typed name for high-stakes actions.
+Use the destructive role and clear action labels. Preserve a cancellation path and follow the product's confirmation requirements; do not add typed-name confirmation to routine actions automatically.
 
 ### Stacking alerts
 
-Showing alert B from inside alert A's action handler can produce undefined behavior. Dismiss alert A first, then show alert B on the next event loop tick:
-
-```swift
-Button("Delete") {
-    showingDeleteAlert = false
-    Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(100))
-        showingConfirmationAlert = true
-    }
-}
-```
-
-Better: use a single state machine that selects which alert to show.
+Avoid chaining independent presentation booleans or relying on arbitrary delays. Model the flow as one presentation state, and coordinate the next step with the current presentation's lifecycle. Verify rapid taps, cancellation, and resize while presented.

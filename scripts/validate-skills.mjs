@@ -83,6 +83,8 @@ async function validateSkill(skillDir) {
     fail(`${skillName}: frontmatter missing 'name'`);
   } else if (!/^[a-z][a-z0-9-]*$/.test(fields.name)) {
     fail(`${skillName}: frontmatter 'name' must be lowercase-hyphenated (got "${fields.name}")`);
+  } else if (fields.name.length > 64) {
+    fail(`${skillName}: frontmatter 'name' exceeds 64 characters`);
   } else if (fields.name !== skillName) {
     fail(`${skillName}: frontmatter 'name' ("${fields.name}") must match directory name`);
   }
@@ -91,32 +93,34 @@ async function validateSkill(skillDir) {
   if (!fields.description) {
     fail(`${skillName}: frontmatter missing 'description'`);
   } else if (fields.description.length < 100) {
-    warn(`${skillName}: description is short (${fields.description.length} chars). Make it specific and pushy with trigger phrases.`);
-  } else if (fields.description.length > 1500) {
+    warn(`${skillName}: description is short (${fields.description.length} chars). State the capability and relevant triggers.`);
+  } else if (fields.description.length > 1024) {
     fail(`${skillName}: description too long (${fields.description.length} chars). Move detail to body.`);
   }
 
   // Body length
   const wordCount = body.trim().split(/\s+/).length;
-  if (wordCount > 2500) {
-    fail(`${skillName}: SKILL.md body is ${wordCount} words (max 2500). Move content to references/.`);
+  if (wordCount >= 2000) {
+    fail(`${skillName}: SKILL.md body is ${wordCount} words (must be under 2000). Move content to references/.`);
   } else if (wordCount < 100) {
     warn(`${skillName}: SKILL.md body is only ${wordCount} words — likely incomplete.`);
   }
 
-  // References mentioned in body must exist.
-  // Match `references/<file>.md` but skip cross-skill mentions where the
-  // sentence explicitly names another skill (e.g. "swiftui-X skill (`references/Y.md`)").
+  // Resolve explicit local and cross-skill paths. Nearby prose must not cause
+  // a missing local reference to be silently skipped.
   const referenced = new Set();
-  const refRegex = /`references\/([a-z0-9-]+\.md)`/g;
+  const refRegex = /(?:\b(swiftui-[a-z0-9-]+)\/)?\breferences\/([a-z0-9-]+\.md)\b/g;
   for (const match of body.matchAll(refRegex)) {
-    const file = match[1];
-    const sliceBefore = body.slice(Math.max(0, match.index - 120), match.index);
-    // If a different skill is named in the preceding ~120 chars, it's a
-    // cross-skill reference, not a reference to this skill's own files.
-    const crossSkill = /\bswiftui-[a-z-]+\b/.exec(sliceBefore);
-    if (crossSkill && crossSkill[0] !== skillName) continue;
-    referenced.add(file);
+    const owner = match[1] || skillName;
+    const file = match[2];
+    if (owner === skillName) referenced.add(file);
+    else {
+      try {
+        if (!(await stat(join(SKILLS_DIR, owner, 'references', file))).isFile()) throw new Error();
+      } catch {
+        fail(`${skillName}: cross-skill reference '${owner}/references/${file}' does not exist`);
+      }
+    }
   }
   const referencesDir = join(skillDir, 'references');
   let actualFiles = new Set();
@@ -157,20 +161,21 @@ async function validateAllSkills() {
 async function validateManifests(skillNames) {
   console.log('\nManifest sync check:');
 
+  function checkNames(label, names) {
+    const unique = new Set(names);
+    if (unique.size !== names.length) fail(`${label}: duplicate skill entries`);
+    for (const name of skillNames) {
+      if (!unique.has(name)) fail(`${label}: missing '${name}'`);
+    }
+    for (const name of unique) {
+      if (!skillNames.includes(name)) fail(`${label}: lists '${name}' but no such skill exists`);
+    }
+  }
+
   // .claude-plugin/plugin.json
   try {
     const plugin = JSON.parse(await readFile(join(ROOT, '.claude-plugin/plugin.json'), 'utf8'));
-    const manifestSkills = new Set(plugin.skills.map(s => s.replace(/^skills\//, '')));
-    for (const name of skillNames) {
-      if (!manifestSkills.has(name)) {
-        fail(`.claude-plugin/plugin.json: missing '${name}'`);
-      }
-    }
-    for (const name of manifestSkills) {
-      if (!skillNames.includes(name)) {
-        fail(`.claude-plugin/plugin.json: lists '${name}' but no such skill exists`);
-      }
-    }
+    checkNames('.claude-plugin/plugin.json', plugin.skills.map(s => s.replace(/^skills\//, '')));
     ok('.claude-plugin/plugin.json');
   } catch (err) {
     fail(`.claude-plugin/plugin.json: ${err.message}`);
@@ -179,11 +184,9 @@ async function validateManifests(skillNames) {
   // .cursor-plugin/plugin.json
   try {
     const plugin = JSON.parse(await readFile(join(ROOT, '.cursor-plugin/plugin.json'), 'utf8'));
-    const manifestSkills = new Set(plugin.skills.map(s => s.name));
-    for (const name of skillNames) {
-      if (!manifestSkills.has(name)) {
-        fail(`.cursor-plugin/plugin.json: missing '${name}'`);
-      }
+    checkNames('.cursor-plugin/plugin.json', plugin.skills.map(s => s.name));
+    for (const skill of plugin.skills) {
+      if (skill.path !== `../skills/${skill.name}`) fail(`.cursor-plugin/plugin.json: incorrect path for '${skill.name}'`);
     }
     ok('.cursor-plugin/plugin.json');
   } catch (err) {
@@ -193,10 +196,12 @@ async function validateManifests(skillNames) {
   // agents/openai.yaml — simple line-based check (no YAML lib dep)
   try {
     const yaml = await readFile(join(ROOT, 'agents/openai.yaml'), 'utf8');
-    for (const name of skillNames) {
-      if (!yaml.includes(`name: ${name}`)) {
-        fail(`agents/openai.yaml: missing '${name}'`);
-      }
+    const entries = [...yaml.matchAll(/^  - name: ([a-z0-9-]+)\s*\n    path: (\S+)\s*$/gm)];
+    checkNames('agents/openai.yaml', entries.map(entry => entry[1]));
+    const declared = [...yaml.matchAll(/^\s*-\s*name:/gm)];
+    if (declared.length !== entries.length) fail('agents/openai.yaml: malformed skill entry');
+    for (const [, name, path] of entries) {
+      if (path !== `../skills/${name}`) fail(`agents/openai.yaml: incorrect path for '${name}'`);
     }
     ok('agents/openai.yaml');
   } catch (err) {

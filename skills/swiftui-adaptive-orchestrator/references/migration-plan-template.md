@@ -1,6 +1,6 @@
 # Migration plan template
 
-The orchestrator writes this file to `.adaptive-layout/migration-plan.md`. Use this template verbatim and fill in findings from the specialist analyzers.
+Write `.adaptive-layout/migration-plan.md`. Adapt sections to the request and preserve existing decisions. Do not prepopulate findings without code evidence.
 
 ```markdown
 # SwiftUI Adaptive Layout Migration Plan
@@ -8,100 +8,40 @@ The orchestrator writes this file to `.adaptive-layout/migration-plan.md`. Use t
 | Field | Value |
 |---|---|
 | Generated | <ISO date> |
-| Codebase | <project name> |
-| Current state | <iPhone-only / iPad-only / partial> |
-| Target | iPhone + iPad universal |
-| Tooling | Xcode <version>, Swift <version>, iOS deployment target <version> |
+| Scope | <features and requested outcomes> |
+| Mode | <audit-only / implementation authorized> |
+| Targets | <iPhone, iPad, Duo configurations in scope> |
+| Tooling | <Xcode, SDK, minimum deployment target, installed runtimes> |
 
-## Executive summary
+## Summary
 
-<2–3 sentences describing the overall scope: how much of the codebase is affected,
-what the biggest risks are, what the rough effort estimate is.>
-
-## Findings by area
-
-### Navigation
-- Current pattern: <NavigationStack / NavigationSplitView / NavigationView (deprecated) / custom>
-- Screens affected: <count>
-- Anti-patterns found:
-  - `UIDevice.current.userInterfaceIdiom` used for layout in <file:line>, <file:line>, ...
-  - Missing `EmptyDetailView` placeholder in `NavigationSplitView` at <file:line>
-  - Selection state stored in list view rather than parent at <file:line>
-
-### Layout tokens
-- Hard-coded paddings found: <count>
-- Hard-coded body font sizes: <count>
-- Missing `Spacing` / typography tokens: <yes/no>
-
-### Presentation
-- iOS 26 `.presentationDetents` placement bug detected: <file:line list>
-- Popovers missing `.presentationCompactAdaptation(.sheet)`: <file:line list>
-- `.fullScreenCover` overuse: <file:line list>
-
-### Multi-window readiness
-- Info.plist `UIApplicationSupportsMultipleScenes`: <true/false/missing>
-- `WindowGroup` for secondary windows defined: <yes/no>
-- `@SceneStorage` usage: <appropriate / over-used / under-used>
-
-### Input modalities (iPad)
-- Hover effects on tappable rows: <coverage %>
-- Hardware keyboard shortcuts: <defined count / recommended count>
-- Drag and drop affordances: <list>
+<Main failures, evidence, and intended resulting behavior.>
 
 ## Prioritized changes
 
-Mark each item with `- [x]` to approve. The orchestrator only applies approved items in Phase 2.
+| ID | Priority / confidence | Evidence | Change | Specialist | Acceptance |
+|---|---|---|---|---|---|
+| <A-ID> | <impact and confidence> | <file:line> | <smallest fix> | <owner> | <observable result> |
 
-### Critical (breaks on one platform)
-- [ ] Replace `UIDevice.current.userInterfaceIdiom == .pad` checks with `horizontalSizeClass == .regular`
-      Files: <list>
-      Delegate: `swiftui-adaptive-audit`
-- [ ] Fix `.presentationDetents` placed outside sheet content closure (observed to be ignored on iOS 26)
-      Files: <list>
-      Delegate: `swiftui-presentation-fixer`
+## Compatibility
 
-### High (visible UX issues)
-- [ ] Add `.presentationCompactAdaptation(.sheet)` to <count> popovers so they degrade on iPhone
-      Files: <list>
-      Delegate: `swiftui-presentation-fixer`
-- [ ] Introduce `RootContainer` to branch `NavigationStack` (compact) vs `NavigationSplitView` (regular)
-      Delegate: `swiftui-navigation-adapter`
+<New API availability, older-OS fallback, and any proposed SDK change. No implicit deployment-target increase.>
 
-### Medium (consistency, polish)
-- [ ] Extract spacing constants into a `Spacing` enum and replace hard-coded paddings
-      Files: <list>
-      Delegate: `swiftui-layout-tokens`
-- [ ] Add `.hoverEffect()` to tappable list rows
-      Files: <list>
-      Delegate: `swiftui-adaptive-audit`
+## Implementation tracking
 
-### Low (defer)
-- [ ] Multi-window scene definitions for secondary windows
-      Delegate: `swiftui-multiwindow-setup`
+| Item | Authorization / scope | Status | Verification |
+|---|---|---|---|
+| <ID> | <user request or pending decision> | <planned / implemented> | <not run / passed / failed, evidence> |
 
-## Phase plan
+## Transition matrix
 
-### Phase 1 — Foundation (Sprint 1)
-Items: Critical + first two High items.
-Acceptance: Codebase compiles, no behavior regression, audit re-run shows zero critical findings.
+| Configuration / transition | Expected result | Observed result | Evidence |
+|---|---|---|---|
+| <scenario> | <state and layout outcome> | <not run / passed / failed> | <runtime, screenshot or test> |
 
-### Phase 2 — Per-screen adaptation (Sprints 2–3)
-Items: remaining High + Medium.
-Acceptance: Each screen renders correctly on iPhone 15 Pro and iPad mini 7 portrait + landscape.
+## Remaining decisions and limits
 
-### Phase 3 — Polish & multi-window (Sprint 4)
-Items: Low priority + remaining polish.
-Acceptance: All test devices pass the regression checklist.
-
-## Approval
-
-<User signs here by replacing this section with "Approved by: <name> on <date>"
-before the orchestrator runs Phase 2.>
+<Only decisions that materially affect product behavior; unverified candidates and unavailable tooling.>
 ```
 
-## Notes for the orchestrator
-
-- Always use **relative file paths** from the project root, not absolute paths from `/Users/...`.
-- Group findings by file when multiple findings affect the same file.
-- For estimates, use T-shirt sizes (S/M/L/XL) rather than hour counts — hours are unreliable across teams.
-- If a finding could be in multiple categories, place it in the highest-severity category and cross-reference.
+For Duo work, select relevant scenarios from `iphone-duo-readiness.md`. Keep approval, implementation, and verification separate; a checked box cannot mean all three. An implementation request already authorizes changes within its scope. Audit-only requests end with the report and plan.

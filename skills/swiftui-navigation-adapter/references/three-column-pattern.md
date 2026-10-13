@@ -1,96 +1,35 @@
-# Three-column NavigationSplitView pattern
+# Three-column navigation
 
-For category → item → detail flows (e.g., Mail-style: mailboxes → messages → message).
-
-## Three-column initializer
+Use one `NavigationSplitView` for category → item → detail flows. The following sketch uses application-defined views and state; `ContentUnavailableView` and Observation require iOS 17+ or alternatives for older targets.
 
 ```swift
 NavigationSplitView(columnVisibility: $columnVisibility) {
-    CategoriesView(selection: $state.selectedCategory)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
+    CategoriesView(selection: $state.selectedCategoryID)
 } content: {
-    if let category = state.selectedCategory {
-        ItemsView(category: category, selection: $state.selectedItemID)
-            .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 420)
+    if let categoryID = state.selectedCategoryID {
+        ItemsView(categoryID: categoryID, selection: $state.selectedItemID)
     } else {
-        ContentUnavailableView("No category selected", systemImage: "folder")
+        ContentUnavailableView("Choose a category", systemImage: "folder")
     }
 } detail: {
     if let itemID = state.selectedItemID {
         DetailView(itemID: itemID)
     } else {
-        ContentUnavailableView("No item selected", systemImage: "doc.text")
+        ContentUnavailableView("Choose an item", systemImage: "doc.text")
     }
 }
-.navigationSplitViewStyle(.balanced)
 ```
 
-The three-column style automatically:
-- Shows all three columns on iPad Pro 13" landscape
-- Collapses to two columns on iPad portrait (sidebar becomes a toggle)
-- Collapses to single column on iPhone (stack-based navigation)
+Inside each list column, use matching `List(selection:)` and `NavigationLink(value:)` ID types. Navigation links are supported here; replacing them with buttons is not a prerequisite for split navigation.
 
-## State shape
+## Selection
 
-```swift
-@Observable final class ThreeColumnState {
-    var selectedCategory: Category?
-    var selectedItemID: Item.ID?
-    var columnVisibility: NavigationSplitViewVisibility = .all
-}
-```
+Keep both selected IDs at a stable parent. When the category changes, clear or reconcile an item that no longer belongs to it. Deep links should resolve category and item together so that a category observer does not discard the requested item.
 
-When the user picks a new category, clear the item selection to avoid stale state:
+## Visibility
 
-```swift
-.onChange(of: state.selectedCategory) {
-    state.selectedItemID = nil
-}
-```
+The system decides which columns tile, overlay, or collapse based on available space and configuration. Do not promise a fixed column count for a device model, portrait mode, or Split View fraction. Column width preferences are proposals rather than guaranteed physical dimensions.
 
-## Behavior across size classes
+## Verify
 
-### iPad Pro landscape (regular width)
-All three columns visible. Sidebar can be toggled.
-
-### iPad portrait (regular width but narrow)
-Two columns visible. Sidebar slides over when toggled. The `.balanced` style decides which two are visible.
-
-### iPad in 1/2 Split View or Stage Manager narrow
-Behaves like iPhone (compact). Single column with stack-based navigation.
-
-### iPhone
-Single column. Navigation flows as: categories → items → detail, all stacked.
-
-For iPhone, the three-column initializer still works but renders as a stack. No `RootContainer` branching needed if you use the three-column initializer everywhere.
-
-## Sidebar style
-
-For mail-like apps, use `.sidebar` list style on the categories column:
-
-```swift
-CategoriesView()
-    .listStyle(.sidebar)
-```
-
-This gives the iOS-native sidebar look (compact rows, section headers, accent on selection).
-
-## Limitations
-
-- Three-column on iPhone landscape: still single column. iPhone Pro Max landscape has space for two columns but SwiftUI doesn't render them by default.
-- The middle column (`content:`) doesn't have its own sidebar toggle button; you can toggle the leading sidebar only.
-- `.navigationSplitViewColumnWidth` is a *suggestion*. SwiftUI may override based on available width.
-
-## Anti-patterns
-
-### Mixing two- and three-column initializers in the same feature
-
-Pick one. If a feature has three levels, use three columns throughout — don't have some screens use the two-column initializer.
-
-### Using `NavigationLink` inside the categories column
-
-Don't. Use `Button` or the `selection:` binding. `NavigationLink` would push onto a stack inside that column, which is not what you want.
-
-### Forgetting to clear downstream selection on upstream change
-
-If the user picks category B while item X (which belongs to category A) is selected, the detail still shows item X. Clear `selectedItemID` when `selectedCategory` changes.
+Navigate through all three levels, go back in compact presentation, and resize with the detail selected. Test deep links into an item, deleted categories, and restoration. For Duo, repeat while opening and closing the display; native adaptation should not require a separate phone hierarchy.

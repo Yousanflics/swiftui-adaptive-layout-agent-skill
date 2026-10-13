@@ -1,123 +1,33 @@
 # Popover adaptation
 
-Popovers are an iPad-first presentation. On iPhone they need explicit fallback or they break.
+Default system adaptation may already meet the requirement. Missing an explicit modifier is not a defect.
 
-## The core rule
+## Choose a preference only when needed
 
-Every `.popover` must include `.presentationCompactAdaptation(.sheet)` on the popover content.
+On iOS 16.4+, `.presentationCompactAdaptation` requests how a presentation adapts. Apple's [PresentationAdaptation reference](https://developer.apple.com/documentation/swiftui/presentationadaptation) defines:
 
-```swift
-.popover(isPresented: $showing, arrowEdge: .top) {
-    PopoverContent()
-        .presentationCompactAdaptation(.sheet)
-}
-```
+- `.automatic`: system default.
+- `.sheet`, `.popover`, `.fullScreenCover`: prefer that presentation.
+- `.none`: avoid adapting for size class where possible; it does not hide the feature.
 
-Without it, on iPhone the popover presents as a full-screen modal with no dismiss UI. Looks like a bug.
-
-## Sizing
-
-Popovers don't have intrinsic sizing — you must specify:
+Apply a preference to the presented content and retain a fallback for older deployment targets.
 
 ```swift
-.popover(isPresented: $showing) {
-    PopoverContent()
-        .frame(minWidth: 280, idealWidth: 320, maxWidth: 400)
-        .frame(minHeight: 200, idealHeight: 320, maxHeight: 480)
-        .presentationCompactAdaptation(.sheet)
-}
-```
-
-Recommended ranges by content type:
-
-| Content | min × min | ideal × ideal | max × max |
-|---|---|---|---|
-| Picker (list of options) | 240 × 200 | 280 × 320 | 320 × 480 |
-| Form (settings) | 320 × 280 | 380 × 400 | 480 × 560 |
-| Date/time picker | 320 × 360 | 360 × 400 | 400 × 440 |
-| Quick action panel | 240 × 160 | 280 × 200 | 320 × 240 |
-
-## Arrow direction
-
-`arrowEdge:` hints where SwiftUI should anchor the arrow. Use:
-
-- `.top` — popover hangs below the anchor (toolbar buttons)
-- `.bottom` — popover floats above the anchor (tab bar items, bottom buttons)
-- `.leading` / `.trailing` — popover next to a row in a list
-
-SwiftUI may override if there's not enough space. Don't fight it.
-
-## Anchor sources
-
-```swift
-Button("Layers") { showing = true }
-    .popover(isPresented: $showing) { ... }
-```
-
-Anchors to the button. For non-button anchors (e.g., a tap on a custom view), use `popover(present:attachmentAnchor:arrowEdge:)`:
-
-```swift
-.popover(
-    isPresented: $showing,
-    attachmentAnchor: .rect(.bounds),
-    arrowEdge: .top
-) { ... }
-```
-
-## Compact adaptation alternatives
-
-Beyond `.sheet`, you can specify:
-
-- `.popover` — keep as popover even on iPhone (NOT recommended; falls back to full-screen modal)
-- `.fullScreenCover` — show as full-screen modal on iPhone (use sparingly)
-- `.sheet` — show as sheet on iPhone (recommended)
-- `.none` — disable on iPhone (only for genuinely iPad-only features)
-
-For sheets, you can also chain detent rules:
-
-```swift
+// iOS 16.4+ context; Content is the application's popover view.
 .popover(isPresented: $showing) {
     Content()
         .presentationCompactAdaptation(.sheet)
-        .presentationDetents([.medium, .large])   // applied when adapted to sheet
 }
 ```
 
-## Dismissal
+## Sizing and anchors
 
-Popovers dismiss automatically on:
-- Tap outside the popover
-- Tapping the anchor again (some versions)
-- Escape key on iPad with hardware keyboard
+Allow content to determine size when possible. Use scrollable content for long lists or forms, and avoid minimum frames that cannot fit a constrained scene. Measure actual clipping before adding width constants.
 
-To trigger dismissal programmatically:
+Attach the popover to the initiating control. Check the source remains present and correctly positioned when navigation bars move or a window resizes. Arrow preferences should not be used to hard-code screen coordinates.
 
-```swift
-@Environment(\.dismiss) private var dismiss
+## Dismissal and verification
 
-Button("Close") { dismiss() }
-```
+Test dismissal by the supported system interaction and provide explicit close/cancel actions for tasks that need them. Read `@Environment(\.dismiss)` inside the presented content for programmatic dismissal.
 
-`@Environment(\.dismiss)` works inside both popovers and sheets.
-
-## Anti-patterns
-
-### Popover without adaptation
-
-```swift
-// ❌ Broken on iPhone
-.popover(isPresented: $showing) { Content() }
-```
-
-### Hard-coded popover size that doesn't fit on iPad mini
-
-```swift
-// ❌ 600pt wide popover doesn't fit on iPad mini portrait (744pt window)
-.frame(width: 600)
-```
-
-Use range sizing (`minWidth`, `idealWidth`, `maxWidth`) so SwiftUI can adapt.
-
-### Multiple popovers from the same anchor
-
-SwiftUI doesn't gracefully handle two popovers competing for the same anchor. If you need menu-like behavior with sub-popovers, use `Menu` instead.
+Exercise both compact dimensions, keyboard appearance, larger text, and transitions while already presented. Apple's [compact adaptation documentation](https://developer.apple.com/documentation/swiftui/view/presentationcompactadaptation(_:)) explains that compact height can change a sheet's appearance. A full-screen presentation alone is not evidence of broken adaptation.
